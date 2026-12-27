@@ -3,15 +3,26 @@ ADRESSE="${TABLET:-10.11.99.1}"
 HEIM="${HEIM:-/home/root}"
 APPS=$HEIM/xovi/exthome/appload
 DATEN=$HEIM/.local/share/schach
+# Beendet eine laufende App (das Tablet hat kein pkill). [e] verhindert, dass der Befehl sich selbst findet.
+STOPP='for p in /proc/[0-9]*; do
+    if tr "\0" " " < $p/cmdline 2>/dev/null | grep -q "backend/[e]ntry /tmp/schach.sock"; then kill ${p#/proc/}; sleep 1; fi
+  done'
 
 # Eigene Liste, weil das Tablet bei jedem Update einen neuen Schlüssel bekommt.
 SCHLUESSEL="$PWD/.werkzeuge/tablet-schluessel"
 
 # Eine Verbindung für alle Schritte, damit das Kennwort nur einmal nötig ist.
-STEUER="$(mktemp -d)/ssh"
-fern() { ssh -o ControlMaster=auto -o ControlPath="$STEUER" -o ControlPersist=60 -o ConnectTimeout=5 \
+# Hält werkzeuge/verbinden.sh schon eine offen, wird sie mitbenutzt und bleibt danach bestehen.
+ABLAGE="$(mktemp -d)"
+DAUER="$HOME/.ssh/schach-tablet"
+STEUER="$ABLAGE/ssh"; HALTEN=60
+if [ -n "${OFFENHALTEN:-}" ] || ssh -o ControlPath="$DAUER" -O check "root@$ADRESSE" 2>/dev/null; then
+  STEUER="$DAUER"; HALTEN=4h
+  mkdir -p -m 700 "$HOME/.ssh"
+fi
+fern() { ssh -o ControlMaster=auto -o ControlPath="$STEUER" -o ControlPersist=$HALTEN -o ConnectTimeout=5 \
   -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$SCHLUESSEL" "root@$ADRESSE" "$@"; }
-trap 'ssh -o ControlPath="$STEUER" -O exit "root@$ADRESSE" 2>/dev/null; rm -rf "$(dirname "$STEUER")"' EXIT
+trap '[ "$STEUER" = "$DAUER" ] || ssh -o ControlPath="$STEUER" -O exit "root@$ADRESSE" 2>/dev/null; rm -rf "$ABLAGE"' EXIT
 
 fern true || { echo "Tablet nicht erreichbar. Kabel angesteckt, Tablet entsperrt, Entwicklermodus an?
 Nach einem Update des Tablets zuerst löschen: $SCHLUESSEL" >&2; exit 1; }

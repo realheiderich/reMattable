@@ -9,12 +9,12 @@ Kostenlos und ohne Gewähr. Kein Produkt von reMarkable und nicht mit reMarkable
 ## Einmalig einrichten
 **Der Entwicklermodus löscht das Tablet und schwächt seinen Schutz.** Vorher alles mit der Cloud abgleichen.
 
-1. Software-Version prüfen: Settings → General → Software. Nötig ist 3.28 oder 3.29. Automatische Updates ausschalten.
+1. Software-Version prüfen: Settings → General → Software. Nötig ist 3.28 oder 3.29. Automatische Updates ausschalten, nach Schritt 2 noch einmal.
 2. Entwicklermodus: auf die Version tippen → Advanced → Developer Mode.
 3. Kabel an den Mac. Das Kennwort steht unter Settings → General → Help → About → Copyrights and licenses → GPLv3 Compliance.
 4. `ssh root@10.11.99.1`, dort [Vellum](https://github.com/vellum-dev/vellum-cli) nach dessen Anleitung installieren (Tablet braucht WLAN), dann:
    ```
-   vellum add appload
+   vellum add appload tripletap
    echo | /home/root/xovi/rebuild_hashtable
    /home/root/xovi/start
    ```
@@ -30,6 +30,7 @@ Dazu [Stockfish 19](https://github.com/official-stockfish/Stockfish/releases) en
 ## App aufspielen
 ```
 werkzeuge/bauen.sh
+werkzeuge/verbinden.sh       # fragt das Kennwort einmal ab, hält 4 Stunden
 werkzeuge/aufspielen.sh
 ```
 Danach in AppLoad „Reload“ und „reMattable“ antippen.
@@ -37,7 +38,7 @@ Danach in AppLoad „Reload“ und „reMattable“ antippen.
 ## Danach
 | Anlass | Schritt |
 | --- | --- |
-| Tablet neu gestartet | `ssh root@10.11.99.1 /home/root/xovi/start` |
+| Tablet neu gestartet | Einschaltknopf dreimal kurz drücken (oder `ssh root@10.11.99.1 /home/root/xovi/start`) |
 | vor einem Update | am Tablet `vellum check-os <Version>`: nur aktualisieren, wenn AppLoad sie unterstützt |
 | nach einem Update | `.werkzeuge/tablet-schluessel` löschen, dann am Tablet `rebuild_hashtable` und `start` wie oben |
 | zurück zum Original | neu starten |

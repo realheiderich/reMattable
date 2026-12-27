@@ -631,14 +631,14 @@ class Kabel(unittest.TestCase):
         self.mac = os.path.join(self.ordner, "mac")
         self.lege(self.tablet, stand="Tablet", partien="Tablet")
         self.lege(self.mac, stand="Mac", partien="Mac" * 5000)
-        self.lege(os.path.join(self.ordner, "bin"), pkill="#!/bin/sh\nexit 1\n", ssh="""#!/bin/bash
-while [ "$1" = -o ]; do shift 2; done
-[ "$1" = -O ] && exit
+        self.lege(os.path.join(self.ordner, "bin"), ssh="""#!/bin/bash
+while [ "$1" = -o ]; do pfad="$2"; shift 2; case "$pfad" in ControlPath=*) weg="${pfad#*=}";; esac; done
+echo "$1 ${2%%$'\\n'*} $weg" >> "$HOME/ssh.log"
+[ "$1" = -O ] && { [ "$2" != check ] || [ -n "${OFFEN:-}" ]; exit; }
 shift
 if [ -n "${ABBRUCH:-}" ]; then head -c 4096 | sh -c "$*"; else exec sh -c "$*"; fi
 """)
-        for name in ("pkill", "ssh"):
-            os.chmod(os.path.join(self.ordner, "bin", name), 0o755)
+        os.chmod(os.path.join(self.ordner, "bin", "ssh"), 0o755)
 
     def lege(self, ordner, **dateien):
         os.makedirs(ordner)
@@ -661,6 +661,22 @@ if [ -n "${ABBRUCH:-}" ]; then head -c 4096 | sh -c "$*"; else exec sh -c "$*"; 
         self.assertEqual(self.lies(self.tablet, "partien"), "Mac" * 5000)
         vorher, = [n for n in os.listdir(os.path.dirname(self.tablet)) if ".vorher-" in n]
         self.assertEqual(self.lies(os.path.dirname(self.tablet), vorher, "stand"), "Tablet")
+
+    def test_offene_verbindung(self):
+        """wird mitbenutzt, nicht beendet, und der Ordner .ssh bleibt heil"""
+        self.lege(os.path.join(self.ordner, ".ssh"), config="meins")
+        dauer = os.path.join(self.ordner, ".ssh/schach-tablet")
+        for skript, ziel in (("zurueckspielen.sh", "mac"), ("sichern.sh", "ziel")):
+            self.assertEqual(self.rufe(skript, ziel, OFFEN="1"), 0)
+        self.assertEqual(self.lies(self.ordner, ".ssh/config"), "meins")
+        zeilen = self.lies(self.ordner, "ssh.log").splitlines()
+        self.assertTrue(all(z.endswith(" " + dauer) for z in zeilen), zeilen)
+        self.assertFalse([z for z in zeilen if z.startswith("-O exit")])
+        os.remove(os.path.join(self.ordner, "ssh.log"))     # ohne offene Verbindung: eigene, am Ende beendet
+        self.assertEqual(self.rufe("sichern.sh", "ziel2"), 0)
+        ende, = [z for z in self.lies(self.ordner, "ssh.log").splitlines() if z.startswith("-O exit")]
+        self.assertFalse(ende.endswith(dauer))
+        self.assertEqual(self.lies(self.ordner, ".ssh/config"), "meins")
 
     def test_zurueckspielen_nie_halb(self):
         self.assertNotEqual(self.rufe("zurueckspielen.sh", "mac", ABBRUCH="1"), 0)
