@@ -1,0 +1,9 @@
+{
+  "id": "schach",
+  "name": "reMattable",
+  "entry": "/ui/Main.qml",
+  "loadsBackend": true,
+  "supportsScaling": false,
+  "canHaveMultipleFrontends": false,
+  "aspectRatio": "move"
+}
