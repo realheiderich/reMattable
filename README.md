@@ -4,7 +4,7 @@ Schach lernen und gegen Stockfish spielen: 41 Lektionen, 33.773 Aufgaben mit Wie
 
 Kostenlos und ohne Gewähr. Kein Produkt von reMarkable und nicht mit reMarkable verbunden.
 
-**Stand: am Mac getestet, auf dem Tablet noch nicht erprobt.**
+**Stand: läuft auf dem Paper Pro Move mit Software 3.29.1.**
 
 ## Einmalig einrichten
 **Der Entwicklermodus löscht das Tablet und schwächt seinen Schutz.** Vorher alles mit der Cloud abgleichen.
