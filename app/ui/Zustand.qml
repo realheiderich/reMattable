@@ -79,10 +79,12 @@ Item {
         if (tot) maschine.neuGestartet();
         if (verbunden) return;
         verbunden = true;
-        lade("stand", text => {
+        let ohneOrdner = false;
+        lade("stand", (text, unlesbar) => {
             const o = liesObjekt(text);
             if (text && !o) speichere("stand-unlesbar", text);  // sonst überschreibt ihn das zweite Speichern
             stand = gueltigerStand(o);
+            ohneOrdner = !stand.ordner && !unlesbar;    // ein unlesbarer Stand wird nicht von selbst überschrieben
         });
         const geladen = {};
         lade("partie", text => geladen.partie = gueltigePartie(liesObjekt(text)));
@@ -91,6 +93,7 @@ Item {
             bretter = geladen;
             stumm = false;
             bereit = true;
+            if (ohneOrdner) mitOrdner(() => {});
             if (stand.sicherung) sicherungFaellig.start();
         });
     }
@@ -189,7 +192,8 @@ Item {
             themen: {},         // name -> {richtig, falsch, letzte}
             lektionen: {},      // id -> {schritt, fertig}
             gesehen: [],        // zuletzt gesehene Aufgaben, höchstens 500
-            sicherung: null     // {zeit} der letzten Sicherung in die Cloud
+            sicherung: null,    // {zeit} der letzten Sicherung in die Cloud
+            ordner: false       // der Ordner für Sicherungen war schon einmal da
         };
     }
 
@@ -214,6 +218,7 @@ Item {
         s.lektionen = auswahl(o.lektionen, l => Number.isInteger(l.schritt) && l.schritt >= 0);
         if (texte(o.gesehen)) s.gesehen = o.gesehen;
         if (objekt(o.sicherung) && zahl(o.sicherung.zeit)) s.sicherung = o.sicherung;
+        s.ordner = o.ordner === true;
         return s;
     }
 
@@ -234,7 +239,7 @@ Item {
 
     // Alles Gelernte auf null; Partien, Spielwahl und das Datum der Sicherung bleiben.
     function setzeLernstandZurueck() {
-        aendere(Object.assign(neuerStand(), { wahl: stand.wahl, sicherung: stand.sicherung }));
+        aendere(Object.assign(neuerStand(), { wahl: stand.wahl, sicherung: stand.sicherung, ordner: stand.ordner }));
     }
 
     function setzeAnfangswertung(wert) {
@@ -476,10 +481,11 @@ Item {
     // Die Cloud gleicht nur Dokumente ab: der Stand geht als PDF durch den Import der Tablet-Oberfläche.
 
     property bool sichert: false
-    property int sicherungSchritt: 0        // 1 = PDF abgeschickt, 2 = Import läuft; Verspätetes von der vorigen zählt nicht
+    property int sicherungSchritt: 0        // 1 = PDF abgeschickt, 2 = Ordner gesucht, 3 = Import läuft; Verspätetes von der vorigen zählt nicht
     property bool sicherungFehlt: false     // die letzte ist gescheitert
     property double sicherungZeit: 0
-    property var einfuhr: null              // Import der Tablet-Oberfläche
+    property var dokumente: null            // Zugang zu den Dokumenten der Tablet-Oberfläche
+    property var neuerOrdner: ({ id: "", zeit: 0 })     // eben angelegt, vielleicht noch nicht auf der Platte zu finden
 
     // Von selbst erst, wenn es einmal von Hand geklappt hat, danach höchstens alle 14 Tage.
     Timer {
@@ -537,23 +543,52 @@ Item {
             sicherungFertig(false);
             return;
         }
-        try {
-            if (!einfuhr) {
-                einfuhr = Qt.createQmlObject("import QtQml\nimport xofm.libs.library\nQtObject {\n"
-                    + "property var melde\n"
-                    + "function hole(url) { DocumentImporter.importFromUrls([url], \"\") }\n"
-                    + "property var ohr: Connections {\n target: DocumentImporter\n ignoreUnknownSignals: true\n"
-                    + " function onImported(dokument, ordner, url) { melde(true, url) }\n"
-                    + " function onFailed() { melde(false) }\n}\n}", zustand, "Einfuhr.qml");
-                // Auch fremde Importe melden sich hier
-                einfuhr.melde = (gut, url) => {
-                    if (sicherungSchritt === 2 && (!gut || url === undefined || String(url).indexOf("Schach-Sicherung-") >= 0)) sicherungFertig(gut);
-                };
+        const zeit = sicherungZeit;
+        mitOrdner(ordner => {
+            if (sicherungSchritt !== 2 || zeit !== sicherungZeit) return;
+            try {
+                verbindeDokumente();
+                sicherungSchritt = 3;
+                dokumente.hole(Qt.resolvedUrl("file://" + pfad.split("/").map(encodeURIComponent).join("/")), ordner);
+            } catch (fehler) {
+                sicherungFertig(false);
             }
-            einfuhr.hole(Qt.resolvedUrl("file://" + pfad.split("/").map(encodeURIComponent).join("/")));
-        } catch (fehler) {
-            sicherungFertig(false);
-        }
+        });
+    }
+
+    function verbindeDokumente() {
+        if (dokumente) return;
+        dokumente = Qt.createQmlObject("import QtQml\nimport xofm.libs.library\nQtObject {\n"
+            + "property var melde\n"
+            + "function hole(url, ordner) { DocumentImporter.importFromUrls([url], ordner) }\n"
+            + "function lege(name) { return LibraryController.createCollection(\"\", name) }\n"
+            + "property var ohr: Connections {\n target: DocumentImporter\n ignoreUnknownSignals: true\n"
+            + " function onImported(dokument, ordner, url) { melde(true, url) }\n"
+            + " function onFailed() { melde(false) }\n}\n}", zustand, "Dokumente.qml");
+        // Auch fremde Importe melden sich hier
+        dokumente.melde = (gut, url) => {
+            if (sicherungSchritt === 3 && (!gut || url === undefined || String(url).indexOf("Schach-Sicherung-") >= 0)) sicherungFertig(gut);
+        };
+    }
+
+    // fertig(Kennung) mit dem Ordner „reMattable“ unter den Dokumenten; fehlt er, entsteht er. Geht das nicht: fertig(""), also ganz oben.
+    // Von selbst nur beim ersten Start, danach erst wieder mit einer Sicherung – sonst käme ein gelöschter Ordner immer zurück.
+    function mitOrdner(fertig) {
+        frage(7, "ordner", text => {
+            if (text) neuerOrdner = { id: "", zeit: 0 };
+            let ordner = text || (Math.abs(Date.now() - neuerOrdner.zeit) < 60000 ? neuerOrdner.id : "");
+            try {
+                if (!ordner) {
+                    verbindeDokumente();
+                    ordner = dokumente.lege("reMattable") || "";
+                    neuerOrdner = { id: ordner, zeit: Date.now() };
+                }
+            } catch (fehler) {
+                ordner = "";
+            }
+            if (ordner && !stand.ordner) aendere({ ordner: true });
+            fertig(ordner);
+        });
     }
 
     // Neueste Sicherung unter den Dokumenten des Tablets, mit "vor" die neueste vor dieser Zeit: fertig({zeit, inhalte}) oder fertig(null)
@@ -565,10 +600,10 @@ Item {
     // Ersetzt alles, was hier gespeichert ist. Die Zeit der Sicherung kommt zuletzt in den Stand: bricht es vorher ab,
     // sichert die App das Halbe nicht von selbst.
     function stelleWiederHer(sicherung) {
-        const inhalte = sicherung.inhalte;
+        const inhalte = sicherung.inhalte, ordner = stand.ordner;   // der Ordner gehört zu diesem Gerät, nicht zur Sicherung
         beendeSicherung();      // sie enthielte teils Altes, teils Zurückgeholtes
         stand = gueltigerStand(liesObjekt(inhalte.stand));
-        aendere({ sicherung: null });
+        aendere({ sicherung: null, ordner: ordner });
         ["partie", "zuzweit", "partien", "pgn"].forEach(name => speichere(name, inhalte[name] || "\n"));
         archiv = null;
         bretter = { partie: gueltigePartie(liesObjekt(inhalte.partie)), zuzweit: gueltigePartie(liesObjekt(inhalte.zuzweit)) };

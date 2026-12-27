@@ -127,6 +127,7 @@ Beim Senden **nie** Länge 0, immer < 32 KB, `MSG_NOSIGNAL`.
 | 4 | Oberfläche → | anhängen: `name\ninhalt` (Partiearchiv) |
 | 5 | Oberfläche → | Sicherung als PDF: `tag\nteil\nvon\ninhalt`, Antwort 105 |
 | 6 | Oberfläche → | neueste Sicherung suchen, bei Inhalt > 0 die neueste vor dieser Zeit (ms); Antwort 103 mit Namen `sicherung` |
+| 7 | Oberfläche → | Ordner „reMattable“ suchen; Antwort 103 mit Namen `ordner` und der Kennung |
 | 100 | → Oberfläche | `bereit` |
 | 101 | → Oberfläche | Engine-Zeilen. `info`-Zeilen werden gesammelt (je MultiPV-Nummer nur die letzte mit `score` und `pv`, ohne `lowerbound`/`upperbound`) und erst mit `bestmove` gemeinsam gesendet, `bestmove` zuletzt |
 | 102 | → Oberfläche | gespeichert: `name` oder `name\nfehler` |
@@ -200,11 +201,12 @@ Die Cloud gleicht nur Dokumente ab. Darum verpackt die App den Stand in ein PDF 
 - **Inhalt** (`app/logik/sicherung.js`): eine Seite mit Datum, dazu `stand`, `partie`, `zuzweit`, `partien`, `pgn` als Anhang, unkomprimiert und reines ASCII:
   `SCHACH-SICHERUNG 1 <Zeit in ms> <Bytes> <CRC-32>` + Zeilenumbruch + JSON. Auswertungen fehlen, die lassen sich neu rechnen.
 - **Schreiben**: Typ 5 → `$SCHACH_DATEN/export/Schach-Sicherung-<Tag>.pdf` (nur die letzte bleibt dort), Antwort 105 mit vollem Pfad oder `fehler`.
-- **Einführen**: `import xofm.libs.library` → `DocumentImporter.importFromUrls([url], "")`, Signale `imported(document, parent, url)` und `failed`; nur über `Qt.createQmlObject` in try/catch, damit die App ohne dieses Modul startet. Nach 30 s ohne Antwort gilt sie als gescheitert.
+- **Ordner**: „reMattable“, ganz oben in den Dokumenten. Typ 7 sucht ihn nach Namen (egal wohin er verschoben wurde, aber nicht im Papierkorb, auch nicht über einen Ordner darüber), sonst legt `LibraryController.createCollection("", name)` ihn an. Von selbst nur beim ersten Start (`stand.ordner`), danach erst wieder mit einer Sicherung. Geht das nicht, landet die Sicherung ganz oben.
+- **Einführen**: `import xofm.libs.library` → `DocumentImporter.importFromUrls([url], Kennung des Ordners)`, Signale `imported(document, parent, url)` und `failed`; nur über `Qt.createQmlObject` in try/catch, damit die App ohne dieses Modul startet. Nach 30 s ohne Antwort gilt sie als gescheitert.
 - **Suchen**: Typ 6 liest `*.metadata` in `$SCHACH_XOCHITL` (sonst `/home/root/.local/share/remarkable/xochitl`): Name beginnt mit „Schach-Sicherung“, nicht gelöscht, nicht im Papierkorb. Die neueste gültige kommt als 103 mit dem Namen `sicherung`.
 - **Wann**: Knopf unter „Spielstand“. Von selbst beim Öffnen erst, wenn es einmal von Hand geklappt hat, dann alle 14 Tage (jede legt ein neues Dokument an).
 - **Zurückholen**: nur auf Wunsch und mit Rückfrage; zuerst die neueste, *Ältere* zeigt die davor. Zuerst `stand` ohne Sicherungszeit, dann die übrigen Dateien, die Zeit zuletzt.
-- Auf dem Move nicht nachgewiesen – bis zum Test am Gerät gilt die Sicherung per Kabel (`werkzeuge/sichern.sh`) als die verlässliche.
+- Auf dem Move mit 3.29.1 erprobt: Anlegen des Ordners und Import hinein. Das Zurückholen noch nicht. Unabhängig davon geht die Sicherung per Kabel (`werkzeuge/sichern.sh`).
 
 ## Fallen
 - `endpoint.terminate()` in `unloading()` bringt die Tablet-Oberfläche zum Absturz – nie aufrufen.

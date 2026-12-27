@@ -244,11 +244,105 @@ class Sicherung(Basis):
         v = self.oeffne()
         self.sichere()
         gut = self.zeit()
-        v.js("zustand.einfuhr.ohr.target.scheitert = true")
+        v.js("zustand.dokumente.ohr.target.scheitert = true")
         v.tippe("sichern")
         v.warte_bis(lambda: v.suche("sichern").property("rechts") == "Fehlgeschlagen", was="Meldung")
         self.assertEqual(self.zeit(), gut)
-        v.js("zustand.einfuhr.ohr.target.scheitert = false")
+        v.js("zustand.dokumente.ohr.target.scheitert = false")
+
+    # ----- Ordner „reMattable“ -----
+
+    def tablet(self, ausdruck):
+        """Wertet etwas am Ersatz für die Dokumente des Tablets aus."""
+        return self.v.js("Qt.createQmlObject('import QtQml; import xofm.libs.library; QtObject { property var i: DocumentImporter;"
+                         " property var c: LibraryController }', zustand)." + ausdruck)
+
+    def lege_ordner(self, kennung, oben=""):
+        (self.dokumente / f"{kennung}.metadata").write_text(
+            '{\n    "parent": "%s",\n    "type": "CollectionType",\n    "visibleName": "reMattable"\n}\n' % oben)
+
+    def test_ordner_entsteht_beim_ersten_start(self):
+        v = self.oeffne()
+        v.warte_bis(lambda: v.js("zustand.stand.ordner"), was="Ordner")
+        self.assertEqual(self.tablet("c.angelegt.join()"), "/reMattable")
+        self.sichere()                                      # noch nicht auf der Platte: kein zweiter
+        self.assertEqual(self.tablet("c.angelegt.length"), 1)
+        self.assertEqual(self.tablet("i.ordner"), "neu-1")
+        self.schliesse()
+        self.assertTrue(self.lies("stand")["ordner"])
+        self.assertEqual(self.lies("stand")["wertung"]["wert"], 1234)
+
+        self.lege_ordner("echt")
+        v = self.oeffne()
+        self.sichere()
+        self.assertEqual((self.tablet("c.angelegt.length"), self.tablet("i.ordner")), (0, "echt"))
+        self.schliesse()
+
+        self.lege_ordner("echt", oben="trash")                   # gelöscht: kommt nicht beim Öffnen wieder, erst mit einer Sicherung
+        v = self.oeffne()
+        v.warte(1)
+        self.assertEqual(self.tablet("c.angelegt.length"), 0)
+        self.sichere()
+        self.assertEqual((self.tablet("c.angelegt.length"), self.tablet("i.ordner")), (1, "neu-1"))
+
+    def test_vorhandener_ordner_wird_genommen(self):
+        self.lege_ordner("cloud", oben="woanders")
+        v = self.oeffne()
+        v.warte_bis(lambda: v.js("zustand.stand.ordner"), was="Ordner")
+        self.assertEqual(self.tablet("c.angelegt.length"), 0)
+        v.tippe("start-sicherung")
+        v.js("zustand.setzeLernstandZurueck()")
+        self.assertTrue(v.js("zustand.stand.ordner"))
+
+    def test_in_derselben_sitzung_geloescht(self):
+        v = self.oeffne()
+        v.warte_bis(lambda: v.js("zustand.stand.ordner"), was="Ordner")
+        self.lege_ordner("neu-1")
+        self.sichere()
+        self.assertEqual(self.tablet("i.ordner"), "neu-1")
+        (self.dokumente / "neu-1.metadata").unlink()
+        v.tippe("sichern")
+        v.warte_bis(lambda: self.tablet("c.angelegt.length") == 2, was="neuer Ordner")
+        v.warte_bis(lambda: self.tablet("i.ordner") == "neu-2", was="Import")
+
+    def test_verspaeteter_import_waehrend_der_ordnersuche(self):
+        """Die Meldung der vorigen Sicherung beendet die neue nicht, bevor deren Import begonnen hat."""
+        self.lege_ordner("echt")
+        self.stand(ordner=True)
+        v = self.oeffne()
+        self.sichere()
+        self.tablet("i.zuletzt = ''")
+        self.nach_dem_senden(lambda typ, inhalt: typ == 7
+                             and v.js("zustand.dokumente.melde(true, 'file:///Schach-Sicherung-2026-12-27.pdf')") and False)
+        v.js("zustand.sichere()")
+        v.warte_bis(lambda: not v.js("zustand.sichert"), was="zweite Sicherung")
+        self.assertIn("Schach-Sicherung-", self.tablet("i.zuletzt"))
+
+    def test_zurueckholen_behaelt_den_vermerk(self):
+        self.stand(ordner=True)
+        v = self.oeffne()
+        v.js("zustand.stelleWiederHer({zeit: Date.now(), inhalte: {stand: JSON.stringify({fassung: 1})}})")
+        self.assertTrue(v.js("zustand.stand.ordner"))
+        self.assertGreater(self.zeit(), 0)
+
+    def test_ohne_ordner_wird_trotzdem_gesichert(self):
+        v = self.oeffne()
+        v.warte_bis(lambda: v.js("zustand.stand.ordner"), was="Ordner")
+        v.js("zustand.neuerOrdner = ({ id: '', zeit: 0 })")
+        self.tablet("c.scheitert = true")
+        self.sichere()
+        self.assertGreater(self.zeit(), 0)
+        self.assertEqual(self.tablet("i.ordner"), "")
+        self.tablet("c.scheitert = false")
+
+    def test_unlesbarer_stand_bleibt_beim_oeffnen(self):
+        (self.daten / "stand").chmod(0)
+        self.addCleanup(lambda: (self.daten / "stand").exists() and (self.daten / "stand").chmod(0o644))
+        v = self.oeffne()
+        v.warte(1)
+        self.assertEqual((self.tablet("c.angelegt.length"), v.js("zustand.stand.ordner")), (0, False))
+        self.schliesse()
+        self.assertEqual([p.name for p in self.daten.glob("stand*")], ["stand"])
 
     def test_ohne_modul_des_tablets(self):
         ersatz = Path(__file__).resolve().parent.parent / "werkzeuge/ersatz"
@@ -335,7 +429,7 @@ class Sicherung(Basis):
         self.sichere()
         v.js("zustand.setzeAnfangswertung(777)")
         v.js("zustand.sichere()")
-        v.js("zustand.einfuhr.melde(true, 'file:///Schach-Sicherung-2026-12-27.pdf')")
+        v.js("zustand.dokumente.melde(true, 'file:///Schach-Sicherung-2026-12-27.pdf')")
         v.warte_bis(lambda: not v.js("zustand.sichert"), was="zweite Sicherung")
         zeit, inhalte = self.im_pdf()
         self.assertEqual(json.loads(inhalte["stand"])["wertung"]["wert"], 777)
@@ -356,7 +450,7 @@ class Sicherung(Basis):
             with self.subTest(abbruch_nach=datei):
                 shutil.rmtree(self.daten)
                 self.daten.mkdir()
-                self.stand(wertung=dict(wert=777, zahl=1), sicherung=dict(zeit=alt))
+                self.stand(wertung=dict(wert=777, zahl=1), sicherung=dict(zeit=alt), ordner=True)
                 (self.daten / "partien").write_text("alt\n")
                 v = self.oeffne()
                 self.nach_dem_senden(lambda typ, inhalt: typ == 2 and letzter_teil(inhalt) == datei)

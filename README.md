@@ -45,7 +45,7 @@ Danach in AppLoad „Reload“ und „reMattable“ antippen.
 
 ## Spielstand sichern
 - **Kabel**: `werkzeuge/sichern.sh` legt ihn nach `~/Documents/Schach-Sicherung`, `werkzeuge/zurueckspielen.sh <Ordner>` holt ihn zurück.
-- **Cloud**: in der App unter „Spielstand“, als PDF zwischen den Dokumenten. Auf dem Move noch nicht erprobt.
+- **Cloud**: in der App unter „Spielstand“, als PDF im Ordner „reMattable“ in den Dokumenten. Nach der ersten von Hand alle 14 Tage von selbst.
 
 ## Entwickeln
 ```

@@ -611,8 +611,50 @@ class Sicherung(Basis):
         self.assertEqual(self.suche(2001), gut)
         self.assertEqual(self.suche(2000), self.packe(1000, "{}"))
         self.assertIsNone(self.suche(1000))
+        self.lege_ordner("x")
+        self.dokument("j", "Schach-Sicherung-2026-12-10", self.packe(8000, "{}"), ordner="x")
+        self.assertEqual(self.suche(), self.packe(8000, "{}"))
+        self.lege_ordner("x", oben="trash")                  # mit dem Ordner gelöscht
+        self.assertEqual(self.suche(), gut)
+        for name in ("x.metadata", "j.metadata", "j.pdf"):
+            os.remove(os.path.join(self.dokumente, name))
         nachher = sorted((n, os.stat(os.path.join(self.dokumente, n)).st_mtime_ns) for n in os.listdir(self.dokumente))
         self.assertEqual(vorher, nachher)
+
+    def lege_ordner(self, kennung, name="reMattable", oben="", art="CollectionType", mehr=""):
+        with open(os.path.join(self.dokumente, kennung + ".metadata"), "w") as f:
+            f.write('{\n    "createdTime": "1",%s\n    "parent": "%s",\n    "type": "%s",\n    "visibleName": "%s"\n}\n'
+                    % (mehr, oben, art, name))
+
+    def suche_ordner(self):
+        self.schicke(7, "ordner")
+        typ, inhalt = self.empfange()
+        name, teil, von, kennung = inhalt.split("\n", 3)
+        self.assertEqual((typ, name, teil), (103, "ordner", "0"))
+        return kennung if von == "1" else None
+
+    def test_ordner(self):
+        self.assertIsNone(self.suche_ordner())
+        self.lege_ordner("a", oben="trash")
+        self.lege_ordner("b", art="DocumentType")
+        self.lege_ordner("c", name="reMattable 2")
+        self.lege_ordner("d", name="Mein reMattable")
+        self.lege_ordner("e", mehr='\n    "deleted": true,')
+        self.assertIsNone(self.suche_ordner())
+        self.lege_ordner("h", oben="i")                      # Ordner darüber im Papierkorb
+        self.lege_ordner("i", name="Spiele", oben="a")
+        self.lege_ordner("k", oben="l")                      # im Kreis
+        self.lege_ordner("l", name="Kreis", oben="k")
+        self.assertIsNone(self.suche_ordner())
+        self.lege_ordner("m", oben="fehlt")                  # Ordner darüber noch nicht aus der Cloud da
+        self.assertEqual(self.suche_ordner(), "m")
+        self.lege_ordner("g", oben="c")                      # verschoben, gilt weiter
+        self.assertEqual(self.suche_ordner(), "g")
+        self.lege_ordner("f")
+        self.assertEqual(self.suche_ordner(), "f")      # bei mehreren immer derselbe
+        shutil.rmtree(self.dokumente)
+        self.assertIsNone(self.suche_ordner())
+        os.mkdir(self.dokumente)
 
     def test_nichts_da(self):
         self.assertIsNone(self.suche())

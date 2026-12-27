@@ -657,12 +657,64 @@ static const char *finde_sicherung(const char *d, size_t n, size_t *laenge, long
     return k;
 }
 
+static const char *dokumente_ordner(void) {
+    const char *d = getenv("SCHACH_XOCHITL");
+    return d && *d ? d : "/home/root/.local/share/remarkable/xochitl";
+}
+
+// Gelöscht oder im Papierkorb, auch wenn nur ein Ordner darüber dort liegt. d = Inhalt der eigenen .metadata
+static int ist_weg(const char *d) {
+    char *eigen = NULL;
+    int weg = 1;        // zu tief geschachtelt oder im Kreis
+    for (int tiefe = 0; tiefe < 32; tiefe++) {
+        if (feld_beginnt(d, "\"parent\"", "\"trash\"") || feld_beginnt(d, "\"deleted\"", "true")) break;
+        const char *s = strstr(d, "\"parent\"");
+        s = s ? strchr(s + 8, '"') : NULL;
+        size_t l = s ? strcspn(++s, "\"/\n") : 0;
+        char p[1400];
+        if (l == 0 || l > 200) {
+            weg = 0;
+            break;
+        }
+        snprintf(p, sizeof p, "%s/%.*s.metadata", dokumente_ordner(), (int)l, s);
+        size_t n;
+        char *oben = lies_datei(p, &n, DATEI_MAX);
+        free(eigen);
+        d = eigen = oben;
+        if (!oben) {    // Ordner darüber (noch) nicht da
+            weg = 0;
+            break;
+        }
+    }
+    free(eigen);
+    return weg;
+}
+
+// Schickt die Kennung des Ordners „reMattable“ in den Dokumenten; nichts, wenn es ihn nicht gibt.
+static void suche_ordner(void) {
+    char kennung[256] = "";
+    DIR *v = opendir(dokumente_ordner());
+    for (struct dirent *e; v && (e = readdir(v));) {
+        size_t l = strlen(e->d_name), n;
+        if (l < 10 || l - 9 >= sizeof kennung || strcmp(e->d_name + l - 9, ".metadata")) continue;
+        char p[1400];
+        snprintf(p, sizeof p, "%s/%s", dokumente_ordner(), e->d_name);
+        char *d = lies_datei(p, &n, DATEI_MAX);
+        if (!d) continue;
+        int passt = feld_beginnt(d, "\"visibleName\"", "\"reMattable\"") && feld_beginnt(d, "\"type\"", "\"CollectionType\"") && !ist_weg(d);
+        free(d);
+        e->d_name[l - 9] = 0;
+        if (passt && (!*kennung || strcmp(e->d_name, kennung) < 0)) strcpy(kennung, e->d_name);    // bei mehreren immer derselbe
+    }
+    if (v) closedir(v);
+    sende_inhalt("ordner", 6, *kennung ? kennung : NULL, strlen(kennung));
+}
+
 // Schickt die neueste Sicherung, mit einer Zeit in ms als Inhalt die neueste davor.
 static void suche_sicherung(const char *vor, size_t vor_n) {
     long long grenze = 0;
     for (size_t i = 0; i < vor_n && i < 15 && vor[i] >= '0' && vor[i] <= '9'; i++) grenze = grenze * 10 + (vor[i] - '0');
-    const char *dokumente = getenv("SCHACH_XOCHITL");
-    if (!dokumente || !*dokumente) dokumente = "/home/root/.local/share/remarkable/xochitl";
+    const char *dokumente = dokumente_ordner();
     char *beste = NULL;
     size_t beste_n = 0;
     long long beste_zeit = -1;
@@ -674,8 +726,7 @@ static void suche_sicherung(const char *vor, size_t vor_n) {
         snprintf(p, sizeof p, "%s/%s", dokumente, e->d_name);
         char *d = lies_datei(p, &n, DATEI_MAX);
         if (!d) continue;
-        int passt = feld_beginnt(d, "\"visibleName\"", "\"Schach-Sicherung") && !feld_beginnt(d, "\"parent\"", "\"trash\"")
-            && !feld_beginnt(d, "\"deleted\"", "true");
+        int passt = feld_beginnt(d, "\"visibleName\"", "\"Schach-Sicherung") && !ist_weg(d);
         free(d);
         if (!passt) continue;
         snprintf(p, sizeof p, "%s/%.*s.pdf", dokumente, (int)(l - 9), e->d_name);
@@ -722,6 +773,7 @@ static void verarbeite(int32_t typ, const char *d, size_t n) {
     case 3: laden(d, n); break;
     case 4: anhaengen(d, n); break;
     case 6: suche_sicherung(d, n); break;
+    case 7: suche_ordner(); break;
     }
 }
 
