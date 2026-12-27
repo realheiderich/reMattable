@@ -26,6 +26,11 @@ Rectangle {
         if (stapel.length > 1) zeige(stapel.slice(0, -1));
     }
 
+    // Wie das „x“ in der Leiste von AppLoad. Erst nach dem Tippen, denn AppLoad räumt die Oberfläche sofort ab.
+    function schliesse() {
+        Qt.callLater(close);
+    }
+
     // Mit diesen Daten kommt die jetzige Seite wieder, wenn man zu ihr zurückkehrt.
     function merke(daten) {
         stapel[stapel.length - 1].daten = daten;

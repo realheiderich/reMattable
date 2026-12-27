@@ -112,6 +112,27 @@ class Navigation(Basis):
         v.tippe("zurueck")
         self.assertIsNotNone(v.suche("start-spielen"))
 
+    def test_pfeil_der_startseite_schliesst(self):
+        v = self.oeffne()
+        self.neue_partie()
+        self.ziehe("e2", "e4")
+        self.warte_zuege(2)
+        zuege = self.zuege()
+        v.tippe("zurueck")
+        while v.text("titel") != "reMattable":
+            v.tippe("zurueck")
+        v.tippe("zurueck")      # zu schnell hinterher
+        v.warte(0.3)
+        self.assertFalse(v.geschlossen)
+        v.warte(1)
+        v.tippe("zurueck")
+        v.warte_bis(lambda: v.geschlossen, was="Schließen")
+        v.warte(0.5)            # nichts läuft nach
+        self.schliesse()
+        self.assertEqual(self.lies("partie")["zuege"], zuege)
+        self.oeffne().tippe("start-weiterspielen")
+        self.assertEqual(self.zuege(), zuege)
+
     def test_seitenstapel(self):
         v = self.oeffne()
         v.js("gehe('SeiteNeuePartie')")

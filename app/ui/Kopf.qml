@@ -6,7 +6,6 @@ Item {
     property string titel: ""
     property string angabe: ""
     property bool wartet: false
-    property bool pfeil: true
     signal zurueck()
 
     y: 76
@@ -16,7 +15,6 @@ Item {
     Rectangle {
         id: knopf
         objectName: "zurueck"
-        visible: kopf.pfeil
         width: 112
         height: 112
         color: flaeche.pressed ? "black" : "white"
@@ -27,7 +25,7 @@ Item {
 
     Text {
         objectName: "titel"
-        x: kopf.pfeil ? 120 : 48
+        x: 120
         width: (rechts.visible ? rechts.x : warten.visible ? warten.x : 906) - x - 24
         height: parent.height
         text: kopf.titel

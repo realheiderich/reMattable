@@ -150,12 +150,20 @@ class Vorschau:
             self.fenster.setSource(QUrl.fromLocalFile(str(WURZEL / "app/ui/Main.qml")))
         if self.fenster.status() != QQuickView.Ready:
             raise RuntimeError("\n".join(str(f.toString()) for f in self.fenster.errors()))
+        self.geschlossen = False
+        self.wurzel.close.connect(self._geschlossen)
         self.fenster.show()
         self.warte(0.1)
 
     def _meldung(self, art, ort, text):
         self.meldungen.append(text)
         print("QML:", text, file=sys.stderr)
+
+    def _geschlossen(self):
+        """Die App hat sich selbst geschlossen: Wie AppLoad die Oberfläche sofort abräumen."""
+        self.geschlossen = True
+        AppLoad.aktiv.beende()
+        self.fenster.setSource(QUrl())
 
     @property
     def wurzel(self):
@@ -267,6 +275,7 @@ def main():
     v.wurzel.setScale(faktor)
     v.fenster.setTitle("reMattable – Vorschau")
     v.fenster.resize(int(BREITE * faktor), int(HOEHE * faktor))
+    v.wurzel.close.connect(v.app.quit)
     v.app.exec()
     v.schliesse()
 

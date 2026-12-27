@@ -149,7 +149,7 @@ Einzige Bewegung: `Warten.qml`, drei Quadrate, alle 700 ms wandert das gefüllte
 | Bereich | y | Inhalt |
 | --- | --- | --- |
 | Sperrzone | 0–75 | leer (AppLoad-Leiste) |
-| Kopf | 76–188 | Zurück-Pfeil links (112 × 112), Titel, rechts höchstens eine Angabe |
+| Kopf | 76–188 | Zurück-Pfeil links (112 × 112; auf der Startseite schließt er die App), Titel, rechts höchstens eine Angabe |
 | Brett | 196–1148 | auf jeder Seite an derselben Stelle, 952 breit, x = 1 |
 | Text | 1172–1536 | höchstens 6 Zeilen |
 | Knöpfe | 1560–1664 | höchstens 3 nebeneinander, 104 hoch |

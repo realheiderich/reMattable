@@ -7,7 +7,12 @@ Item {
     property var daten
     readonly property var zustand: app.zustand
 
-    Kopf { titel: "reMattable"; pfeil: false }
+    // Der Pfeil schließt die App, aber nicht beim zweiten Tippen auf den Pfeil der vorigen Seite.
+    Timer { id: frisch; interval: 1000; running: true }
+    Kopf {
+        titel: "reMattable"
+        onZurueck: if (!frisch.running) seite.app.schliesse()
+    }
 
     Column {
         y: 196
