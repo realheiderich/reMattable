@@ -210,6 +210,7 @@ Die Cloud gleicht nur Dokumente ab. Darum verpackt die App den Stand in ein PDF 
 
 ## Fallen
 - `endpoint.terminate()` in `unloading()` bringt die Tablet-Oberfläche zum Absturz – nie aufrufen.
+- Stirbt `entry` durch ein Signal, räumt AppLoad aus zwei Fäden zugleich ab und die Oberfläche stürzt ab; geschieht das beim Beenden von `xochitl`, startet das ganze Tablet neu (beides am Gerät passiert). Darum überhören `entry` und Stockfish SIGTERM und enden mit der Verbindung. Die Kabel-Skripte beenden `entry` mit SIGUSR1 (Rückgabe 0) und brechen bei offener App ab.
 - Ressourcen liegen unter zufälligem Präfix: nur relative Pfade.
 - Nachrichten vor Typ 100 gehen verloren.
 - AppLoad 0.6.0 passt zu Geräte-Software 3.28/3.29, nicht zu 3.30.

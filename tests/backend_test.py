@@ -272,6 +272,31 @@ class Engine(Basis):
         self.p.wait(5)
         self.assertGreaterEqual(time.monotonic() - start, 0.45)
 
+    def test_beim_ausschalten_erst_mit_der_verbindung(self):
+        """Das System beendet alle zugleich: Sterben entry oder Engine dabei zuerst, stürzt die Tablet-Oberfläche ab."""
+        self.hallo()
+        self.schicke(1, "isready\n")
+        self.empfange()
+        for p in [self.p.pid] + self.engine_pids():
+            os.kill(p, signal.SIGTERM)
+        self.nichts_mehr()
+        self.schicke(1, "isready\n")
+        self.assertEqual(self.empfange(), (101, "readyok\n"))
+        self.assertEqual(len(self.engine_pids()), 1)
+        self.sock.close()
+        self.p.wait(5)
+
+    def test_signal_zum_aufspielen(self):
+        """AppLoad darf es nicht für einen Absturz halten (Rückgabe 0 prüft tearDown)."""
+        self.hallo()
+        self.schicke(1, "isready\n")
+        self.empfange()
+        self.p.send_signal(signal.SIGUSR1)
+        self.p.wait(5)
+        bis = time.monotonic() + 5
+        while any(lebt(p) for p in self.engine_pids()) and time.monotonic() < bis:
+            time.sleep(0.02)
+
     def test_verbindungsende_leeres_paket(self):
         self.stur()
         self.sock.send(b"")
@@ -719,6 +744,21 @@ if [ -n "${ABBRUCH:-}" ]; then head -c 4096 | sh -c "$*"; else exec sh -c "$*"; 
         ende, = [z for z in self.lies(self.ordner, "ssh.log").splitlines() if z.startswith("-O exit")]
         self.assertFalse(ende.endswith(dauer))
         self.assertEqual(self.lies(self.ordner, ".ssh/config"), "meins")
+
+    def test_nur_bei_geschlossener_app(self):
+        entry = subprocess.Popen(["sleep", "60"])
+        self.addCleanup(entry.wait)
+        self.addCleanup(entry.kill)
+        proc = os.path.join(self.ordner, "proc")
+        self.lege(os.path.join(proc, str(entry.pid)), cmdline="backend/entry\0/tmp/schach.sock\0")
+        self.lege(os.path.join(proc, "1"), cmdline="./backend/stockfish\0")
+        self.assertNotEqual(self.rufe("zurueckspielen.sh", "mac", PROC=proc), 0)
+        self.assertEqual(self.lies(self.tablet, "stand"), "Tablet")
+        self.assertIsNone(entry.poll())
+        os.remove(os.path.join(proc, "1", "cmdline"))
+        self.assertEqual(self.rufe("zurueckspielen.sh", "mac", PROC=proc), 0)
+        self.assertEqual(self.lies(self.tablet, "stand"), "Mac")
+        self.assertEqual(entry.wait(5), -signal.SIGUSR1)
 
     def test_zurueckspielen_nie_halb(self):
         self.assertNotEqual(self.rufe("zurueckspielen.sh", "mac", ABBRUCH="1"), 0)

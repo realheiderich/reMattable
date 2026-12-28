@@ -755,6 +755,12 @@ static void ende(void) {
     exit(0);
 }
 
+// Für werkzeuge/geraet.sh. Sofort enden schadet nicht, gespeichert wird immer erst daneben und dann umbenannt.
+static void hoere_auf(int signal_nr) {
+    (void)signal_nr;
+    _exit(0);
+}
+
 static void verarbeite(int32_t typ, const char *d, size_t n) {
     switch (typ) {
     case -1:
@@ -841,6 +847,10 @@ int main(int argc, char **argv) {
     while (null >= 0 && null <= 2) null = dup(null);
     if (null > 2) close(null);
 
+    // Durch ein Signal sterben hieße für AppLoad Absturz: Dann räumt es doppelt ab und reißt die Tablet-Oberfläche mit,
+    // beim Ausschalten startet das Tablet dadurch neu. Darum endet hier alles erst mit der Verbindung (gilt auch für die Engine).
+    signal(SIGTERM, SIG_IGN);
+    signal(SIGUSR1, hoere_auf);
     signal(SIGPIPE, SIG_IGN);
     signal(SIGCHLD, SIG_DFL);   // könnte ignoriert geerbt sein, dann fände waitpid nichts
     const char *daten = getenv("SCHACH_DATEN");

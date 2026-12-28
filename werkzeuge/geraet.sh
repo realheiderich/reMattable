@@ -3,9 +3,15 @@ ADRESSE="${TABLET:-10.11.99.1}"
 HEIM="${HEIM:-/home/root}"
 APPS=$HEIM/xovi/exthome/appload
 DATEN=$HEIM/.local/share/schach
-# Beendet eine laufende App (das Tablet hat kein pkill). [e] verhindert, dass der Befehl sich selbst findet.
-STOPP='for p in /proc/[0-9]*; do
-    if tr "\0" " " < $p/cmdline 2>/dev/null | grep -q "backend/[e]ntry /tmp/schach.sock"; then kill ${p#/proc/}; sleep 1; fi
+# Beendet das Hintergrundprogramm (das Tablet hat kein pkill). [e] verhindert, dass der Befehl sich selbst findet.
+# Bricht ab, solange die App offen ist (dann läuft Stockfish): sonst stürzt die Tablet-Oberfläche ab.
+STOPP='P=${PROC:-/proc}
+  ist() { tr "\0" " " < $1/cmdline 2>/dev/null | grep -q "$2"; }
+  for p in $P/[0-9]*; do
+    if ist $p "backend/[s]tockfish"; then echo "Die App ist noch offen. Erst auf dem Tablet schließen." >&2; exit 1; fi
+  done
+  for p in $P/[0-9]*; do
+    if ist $p "backend/[e]ntry /tmp/schach.sock"; then kill -USR1 ${p#$P/}; sleep 1; fi
   done'
 
 # Eigene Liste, weil das Tablet bei jedem Update einen neuen Schlüssel bekommt.
